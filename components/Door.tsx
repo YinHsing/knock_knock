@@ -8,7 +8,7 @@ interface DoorProps {
   step: InteractionStep;
   onClick: () => void;
   revealImage?: string;
-  revealType?: 'real' | 'decoy' | 'unrecognized';
+  revealType?: 'real' | 'decoy' | 'profile' | 'unrecognized';
   isShutterForceClosed?: boolean;
 }
 

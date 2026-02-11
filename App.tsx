@@ -164,7 +164,7 @@ const App: React.FC = () => {
               className="relative w-full max-w-lg bg-white border-[0.8vmin] border-black p-[5vmin] hand-drawn-border shadow-[15px_15px_0px_0px_rgba(229,62,62,1)]">
               <div className="flex flex-col items-center gap-[4vmin] text-center">
                 <div className="relative w-[40vmin] h-[40vmin] max-w-[200px] max-h-[200px] border-[1vmin] border-black hand-drawn-border-sm overflow-hidden shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
-                  <img src={getImagePath(nameInput, 'real')} className="w-full h-full object-cover" alt="Profile" />
+                  <img src={getImagePath(nameInput, 'profile')} className="w-full h-full object-cover" alt="Profile" />
                 </div>
                 <h2 className="text-[5vmin] sm:text-4xl font-black italic uppercase tracking-tighter">HI, {nameInput}!</h2>
                 <div className="w-full max-h-[25vh] overflow-y-auto no-scrollbar py-2">
