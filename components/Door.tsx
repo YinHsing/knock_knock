@@ -107,7 +107,12 @@ const Door: React.FC<DoorProps> = ({ step, onClick, revealImage, revealType, isS
                   exit={{ opacity: 0, scale: 1.1 }}
                   src={getImagePath(revealImage || '?', revealType || 'unrecognized')} 
                   className="w-full h-full object-cover contrast-125"
-                  onError={(e) => { (e.target as HTMLImageElement).src = `/knock_knock/images/unrecognized`; }}
+                  alt="Who's behind the door"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    const fallback = getImagePath('?', 'unrecognized');
+                    if (!img.src.endsWith(fallback)) img.src = fallback;
+                  }}
                 />
               )}
             </AnimatePresence>

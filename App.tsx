@@ -1,17 +1,24 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
 import Door from './components/Door';
 import SpeechBubble from './components/SpeechBubble';
 import Onomatopoeia from './components/Onomatopoeia';
 import GardenBed from './components/GardenBed';
 import Cloud from './components/cloud';
+import ProfileCard from './components/ProfileCard';
 import { InteractionStep, GameRound } from './types';
-import { INITIAL_NAMES, getImagePath, DECOY_SEEDS, USER_PROFILES } from './constants';
+import { INITIAL_NAMES, getImagePath, preloadImage, DECOY_SEEDS, USER_PROFILES } from './constants';
+
+const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+// Don't keep the shutter closed forever on a bad connection.
+const MAX_IMAGE_WAIT = 5000;
 
 const App: React.FC = () => {
   const [step, setStep] = useState<InteractionStep>(InteractionStep.IDLE);
   const [nameInput, setNameInput] = useState('');
+  const [playerName, setPlayerName] = useState(''); // trimmed + lowercased, set once recognized
   const [message, setMessage] = useState("Who's there?");
   const [knocks, setKnocks] = useState<{ id: number }[]>([]);
   
@@ -21,6 +28,17 @@ const App: React.FC = () => {
   const [initialMappingFailCount, setInitialMappingFailCount] = useState(0);
   const [isShutterForceClosed, setIsShutterForceClosed] = useState(false);
   const [isComingFromProfile, setIsComingFromProfile] = useState(false);
+
+  // Buttons stay tappable while they animate out, so ignore taps until the next question is ready.
+  const isLocked = useRef(false);
+  const lockFor = (ms: number) => {
+    isLocked.current = true;
+    setTimeout(() => { isLocked.current = false; }, ms);
+  };
+
+  useEffect(() => {
+    preloadImage(getImagePath('?', 'unrecognized'));
+  }, []);
 
   const handleDoorClick = () => {
     if (step !== InteractionStep.IDLE) return;
@@ -38,6 +56,7 @@ const App: React.FC = () => {
   };
 
   const handleVerifyName = () => {
+    if (isLocked.current) return;
     const processedName = nameInput.trim().toLowerCase();
     if (!processedName) return;
     const isMatched = INITIAL_NAMES.includes(processedName);
@@ -56,6 +75,17 @@ const App: React.FC = () => {
     }
   };
 
+  /** Opens the shutter on a round, but only once its photo has loaded. */
+  const revealRound = async (round: GameRound, name: string, minDelay: number) => {
+    await Promise.all([
+      wait(minDelay),
+      Promise.race([preloadImage(getImagePath(round.image, round.type)), wait(MAX_IMAGE_WAIT)]),
+    ]);
+    setMessage(`Is this you, ${name}?`);
+    setIsShutterForceClosed(false);
+    isLocked.current = false;
+  };
+
   const setupGame = (targetName: string) => {
     let gameRounds: GameRound[] = [];
     const decoys = [...DECOY_SEEDS].sort(() => 0.5 - Math.random());
@@ -67,30 +97,40 @@ const App: React.FC = () => {
         gameRounds.push({ image: decoys[i], isTarget: false, type: 'decoy' });
       }
     }
+    gameRounds.forEach(round => preloadImage(getImagePath(round.image, round.type)));
+    preloadImage(getImagePath(targetName, 'profile'));
+
+    isLocked.current = true;
+    setPlayerName(targetName);
     setRounds(gameRounds);
     setCurrentRoundIdx(0);
     setMistakeCount(0);
+    setIsShutterForceClosed(true);
     setStep(InteractionStep.GAME);
-    setMessage(`Is this you, ${nameInput}?`);
+    setMessage("Hmm, let me see...");
+    revealRound(gameRounds[0], targetName, 700);
   };
 
   const handleResponse = (answer: 'yes' | 'no') => {
+    if (isLocked.current) return;
     const currentRound = rounds[currentRoundIdx];
     const isCorrect = (answer === 'yes' && currentRound.isTarget) || (answer === 'no' && !currentRound.isTarget);
     if (!isCorrect) {
+      lockFor(500);
       const nextMistakeCount = mistakeCount + 1;
       setMistakeCount(nextMistakeCount);
       if (nextMistakeCount === 1) {
-        setMessage("YOU sure about that?");
+        setMessage("Look again... is this you?");
         setStep(InteractionStep.CONFIRMING_UNSURE);
       } else if (nextMistakeCount === 2) {
-        setMessage("Wait... Seriously?");
+        setMessage("Seriously?! Is this really you?");
         setStep(InteractionStep.CONFIRMING_UNSURE);
       } else {
         setStep(InteractionStep.WARM_ENDING);
         setMessage("Hi, mysterious guest!");
       }
     } else {
+      isLocked.current = true;
       setMistakeCount(0);
       if (currentRound.isTarget) {
         setStep(InteractionStep.SUCCESS);
@@ -105,25 +145,27 @@ const App: React.FC = () => {
     }
   };
 
-  const goToNextRound = () => {
+  const goToNextRound = async () => {
+    const nextRound = rounds[currentRoundIdx + 1];
+    if (!nextRound) return;
     setIsShutterForceClosed(true);
-    setTimeout(() => {
-      if (currentRoundIdx < 2) {
-        setCurrentRoundIdx(prev => prev + 1);
-        setMistakeCount(0);
-        setStep(InteractionStep.GAME);
-        setMessage(`Is this you, ${nameInput}?`);
-        setTimeout(() => setIsShutterForceClosed(false), 300);
-      }}, 600);
+    await wait(600); // let the shutter close before swapping the photo
+    setCurrentRoundIdx(prev => prev + 1);
+    setStep(InteractionStep.GAME);
+    setMessage("Hmm, let me see...");
+    revealRound(nextRound, playerName, 300);
   };
 
   const reset = () => {
+    if (step === InteractionStep.RESETTING) return;
     setIsComingFromProfile(step === InteractionStep.PROFILE);
     setStep(InteractionStep.RESETTING);
 
     setTimeout(() => {
       setStep(InteractionStep.IDLE);
       setNameInput('');
+      setPlayerName('');
+      isLocked.current = false;
       setCurrentRoundIdx(0);
       setRounds([]);
       setMistakeCount(0);
@@ -139,48 +181,16 @@ const App: React.FC = () => {
   const isTransitioning = step === InteractionStep.SHOWCASE;
   const isResetting = step === InteractionStep.RESETTING;
 
-  // Get personalized message for recognized user
-  const rawMessage = USER_PROFILES[nameInput.toLowerCase()];
-  const personalizedMessage = `If I had to describe you in three words, they’d be ${rawMessage}` || "Welcome to the board!";
-  
+  const profile = USER_PROFILES[playerName];
+
   return (
     <div className="relative h-[100dvh] w-full safe-layout bg-[#3bd2ea] overflow-hidden flex flex-col items-center justify-center p-[2vmin]">
       {/* Background decoration */}
       <div className="h-[20dvh] sm:h-[10dvh]" />
       <Cloud hasStarted={hasStarted} />
       <AnimatePresence>
-        {(isProfileActive || (isResetting && isComingFromProfile)) && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[200] p-4 bg-black/95 overflow-y-auto scrollbar-hide">
-            <div className="min-h-full w-full flex items-center justify-center p-8 sm:p-12 my-auto">
-            <motion.div 
-              initial={{ scale: 0.8, y: 30 }}
-              animate={isResetting ? { scale: 0, opacity: 0 } : { scale: 1, y: 0, opacity: 1 }}
-              exit={{ scale: 0, opacity: 0 }}
-              transition={{ duration: 0.5, ease: "backIn" }}
-              className="relative w-full max-w-lg bg-white border-[0.8vmin] border-black p-[5vmin] hand-drawn-border shadow-[15px_15px_0px_0px_rgba(229,62,62,1)]">
-              <div className="flex flex-col items-center gap-[4vmin] text-center">
-                <div className="relative w-[40vmin] h-[40vmin] max-w-[200px] max-h-[200px] border-[1vmin] border-black hand-drawn-border-sm overflow-hidden shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
-                  <img src={getImagePath(nameInput, 'profile')} className="w-full h-full object-cover" alt="Profile" />
-                </div>
-                <h2 className="text-[5vmin] sm:text-4xl font-black italic uppercase tracking-tighter">HI, {nameInput}!</h2>
-                <div className="w-full max-h-[25vh] overflow-y-auto no-scrollbar py-2">
-                  <p className="text-[5.5vmin] sm:text-2xl italic text-gray-800 leading-relaxed font-bold">"{personalizedMessage}"</p>
-                </div>
-                <motion.button 
-                  onClick={reset}
-                  animate={isResetting ? { scale: 0 } : { scale: 1 }}
-                  className="w-full py-[3vmin] mt-[1vmin] bg-black text-white text-[5vmin] sm:text-3xl font-black uppercase hand-drawn-border shadow-[8px_8px_0px_0px_rgba(229,62,62,1)] transition-transform"
-                >
-                  PLAY AGAIN
-                </motion.button>
-              </div>
-            </motion.div>
-          </div>
-          </motion.div>
+        {profile && (isProfileActive || (isResetting && isComingFromProfile)) && (
+          <ProfileCard name={playerName} profile={profile} isResetting={isResetting} onReset={reset} />
         )}
       </AnimatePresence>
 
