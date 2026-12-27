@@ -9,12 +9,17 @@ import Cloud from './components/cloud';
 import ProfileCard from './components/ProfileCard';
 import { InteractionStep, GameRound } from './types';
 import { playKnock } from './knock';
+import { useKeyboardViewport } from './useKeyboardViewport';
 import { INITIAL_NAMES, getImagePath, preloadImage, DECOY_SEEDS, USER_PROFILES } from './constants';
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
 // Don't keep the shutter closed forever on a bad connection.
 const MAX_IMAGE_WAIT = 5000;
+
+// Height taken by the speech bubble, input and button when the keyboard is open.
+const TYPING_UI_HEIGHT = 255;
+const MIN_DOOR_HEIGHT = 40;
 
 const App: React.FC = () => {
   const [step, setStep] = useState<InteractionStep>(InteractionStep.IDLE);
@@ -91,7 +96,8 @@ const App: React.FC = () => {
   const setupGame = (targetName: string) => {
     let gameRounds: GameRound[] = [];
     const decoys = [...DECOY_SEEDS].sort(() => 0.5 - Math.random());
-    const targetRoundIdx = Math.floor(Math.random() * 3);
+    // Never the first photo, so everyone gets to see at least one decoy.
+    const targetRoundIdx = 1 + Math.floor(Math.random() * 2);
     for (let i = 0; i < 3; i++) {
       if (i === targetRoundIdx) {
         gameRounds.push({ image: targetName, isTarget: true, type: 'real' });
@@ -185,10 +191,19 @@ const App: React.FC = () => {
 
   const profile = USER_PROFILES[playerName];
 
+  // While the keyboard is open, fit everything into the space above it.
+  const keyboard = useKeyboardViewport();
+  const maxDoorHeight = keyboard
+    ? Math.max(MIN_DOOR_HEIGHT, keyboard.isPortrait ? keyboard.height - TYPING_UI_HEIGHT : keyboard.height * 0.75)
+    : undefined;
+
   return (
-    <div className="relative h-[100dvh] w-full safe-layout bg-[#3bd2ea] overflow-hidden flex flex-col items-center justify-center p-[2vmin]">
+    <div
+      className="relative h-[100dvh] w-full safe-layout bg-[#3bd2ea] overflow-hidden flex flex-col items-center justify-center p-[2vmin]"
+      style={keyboard ? { top: keyboard.top, height: keyboard.height } : undefined}
+    >
       {/* Background decoration */}
-      <div className="h-[20dvh] sm:h-[10dvh]" />
+      {!keyboard && <div className="h-[20dvh] sm:h-[10dvh]" />}
       <Cloud hasStarted={hasStarted} />
       <AnimatePresence>
         {profile && (isProfileActive || (isResetting && isComingFromProfile)) && (
@@ -204,6 +219,7 @@ const App: React.FC = () => {
             transition={{ duration: 0.8, ease: [0.4, 0, 0.2, 1] }}
             className={`relative flex flex-col items-center justify-center
               ${hasStarted ? 'landscape:flex-[0.5] landscape:items-end portrait:flex-shrink' : 'flex-1 items-center'}
+              ${keyboard ? 'portrait:mt-[75px]' : ''}
             `}
           >
             {knocks.map(k => <Onomatopoeia key={k.id} text="knock knock!" onComplete={() => removeKnock(k.id)} />)}
@@ -211,10 +227,14 @@ const App: React.FC = () => {
             <div className={`relative flex flex-col items-center ${(isProfileActive || isResetting)  ? 'invisible' : ''}`}>
               {/* Responsive Speech Bubble Positioning */}
               <div className="absolute 
-                portrait:top-[-15vmin] portrait:left-1/2 portrait:-translate-x-1/2 
+                portrait:bottom-[calc(100%+3vmin)] portrait:left-1/2 portrait:-translate-x-1/2 
                 landscape:left-[105%] landscape:top-[-5vmin] z-[150]"
               >
-                <SpeechBubble text={message} isVisible={hasStarted} />
+                <SpeechBubble
+                  text={message}
+                  isVisible={hasStarted && !(keyboard && !keyboard.isPortrait)}
+                  isCompact={!!keyboard}
+                />
               </div>
 
               <Door
@@ -223,9 +243,10 @@ const App: React.FC = () => {
                 revealImage={step === InteractionStep.UNRECOGNIZED ? '?' : rounds[currentRoundIdx]?.image}
                 revealType={step === InteractionStep.UNRECOGNIZED ? 'unrecognized' : rounds[currentRoundIdx]?.type}
                 isShutterForceClosed={isShutterForceClosed}
+                maxHeight={maxDoorHeight}
               />
 
-              <GardenBed isTransitioning={isTransitioning} />
+              <GardenBed isTransitioning={isTransitioning} doorHeight={maxDoorHeight} />
             </div>
           </motion.div>
 
@@ -238,7 +259,7 @@ const App: React.FC = () => {
                 animate={{ opacity: 1, x: 0, scale: 1  }}
                 exit={{ opacity: 0, x: 0, scale: 0.5 }}
                 transition={{ duration: 0.5, ease: "backIn" }}
-                className="flex flex-col items-center justify-center w-full max-w-[85vw] sm:max-w-md landscape:flex-[0.5] landscape:items-start portrait:mt-[4vmin] portrait:h-[25vh] portrait:min-h-[150px] z-40"
+                className={`flex flex-col items-center justify-center w-full max-w-[85vw] sm:max-w-md landscape:flex-[0.5] landscape:items-start portrait:mt-[4vmin] ${keyboard ? '' : 'portrait:h-[25vh] portrait:min-h-[150px]'} z-40`}
               >
                 <div className="w-full flex flex-col gap-[3vmin]">
                   <AnimatePresence mode="wait">
@@ -248,9 +269,12 @@ const App: React.FC = () => {
                           autoFocus type="text" placeholder="WHO'S THERE?..." value={nameInput}
                           onChange={(e) => setNameInput(e.target.value)}
                           onKeyPress={(e) => e.key === 'Enter' && handleVerifyName()}
-                          className="w-full bg-transparent border-b-[0.6vmin] border-black text-[7vmin] sm:text-5xl py-2 text-center focus:outline-none italic uppercase font-black"
+                          className={`w-full bg-transparent border-b-[0.6vmin] border-black text-[7vmin] ${keyboard ? 'leading-tight py-0' : 'sm:text-5xl py-2'} text-center focus:outline-none italic uppercase font-black`}
                         />
-                        <button onClick={handleVerifyName} className="w-full py-[3vmin] bg-black text-white text-[5vmin] sm:text-3xl font-black uppercase hand-drawn-border shadow-[10px_10px_0px_0px_rgba(229,62,62,1)] active:translate-y-1 transition-all">
+                        {step === InteractionStep.UNRECOGNIZED && (
+                          <p className="text-lg sm:text-2xl leading-none font-bold text-black/80 text-center">Try the name Yina calls you!</p>
+                        )}
+                        <button onClick={handleVerifyName} className={`w-full ${keyboard ? 'py-2' : 'py-[3vmin] sm:text-3xl'} bg-black text-white text-[5vmin] font-black uppercase hand-drawn-border shadow-[10px_10px_0px_0px_rgba(229,62,62,1)] active:translate-y-1 transition-all`}>
                           {initialMappingFailCount > 0 ? 'TRY AGAIN' : "IT'S ME!"}
                         </button>
                       </motion.div>

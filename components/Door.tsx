@@ -10,9 +10,11 @@ interface DoorProps {
   revealImage?: string;
   revealType?: 'real' | 'decoy' | 'profile' | 'unrecognized';
   isShutterForceClosed?: boolean;
+  /** Shrinks the door when there is little room, in px. */
+  maxHeight?: number;
 }
 
-const Door: React.FC<DoorProps> = ({ step, onClick, revealImage, revealType, isShutterForceClosed }) => {
+const Door: React.FC<DoorProps> = ({ step, onClick, revealImage, revealType, isShutterForceClosed, maxHeight = 400 }) => {
   const isIdle = step === InteractionStep.IDLE;
   const isKnocking = step === InteractionStep.KNOCKING;
   const isOpening = [InteractionStep.SUCCESS, InteractionStep.SHOWCASE].includes(step);
@@ -31,8 +33,8 @@ const Door: React.FC<DoorProps> = ({ step, onClick, revealImage, revealType, isS
     <motion.div 
       className={`relative perspective-1000 flex items-center justify-center ${isZooming ? 'z-[200]' : 'z-10'}`}
       style={{ 
-        width: 'min(50vmin, 260px)', 
-        height: 'min(75vmin, 400px)',
+        width: `min(50vmin, 260px, ${maxHeight * 2 / 3}px)`, 
+        height: `min(75vmin, 400px, ${maxHeight}px)`,
         aspectRatio: '2 / 3'
       }}
       initial={{ scale: 0, opacity: 0 }}

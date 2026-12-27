@@ -5,9 +5,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 interface SpeechBubbleProps {
   text: string;
   isVisible: boolean;
+  isCompact?: boolean;
 }
 
-const SpeechBubble: React.FC<SpeechBubbleProps> = ({ text, isVisible }) => {
+const SpeechBubble: React.FC<SpeechBubbleProps> = ({ text, isVisible, isCompact = false }) => {
   return (
     <AnimatePresence>
       {isVisible && (
@@ -15,10 +16,10 @@ const SpeechBubble: React.FC<SpeechBubbleProps> = ({ text, isVisible }) => {
           initial={{ opacity: 0, scale: 0.8, y: 10 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.8 }}
-          className="relative z-[150] w-[45vmin] max-w-[280px] min-w-[180px]"
+          className={`relative z-[150] ${isCompact ? 'w-[75vmin] max-w-[290px]' : 'w-[45vmin] max-w-[280px]'} min-w-[180px]`}
         >
-          <div className="relative bg-white border-[0.6vmin] border-black p-[3vmin] sm:p-5 hand-drawn-border-sm shadow-[10px_10px_0px_0px_rgba(0,0,0,1)]">
-            <p className="text-[5.5vmin] sm:text-2xl text-center font-black text-black leading-tight uppercase italic tracking-tighter">
+          <div className={`relative bg-white border-[0.6vmin] border-black ${isCompact ? 'p-2' : 'p-[3vmin] sm:p-5'} hand-drawn-border-sm shadow-[10px_10px_0px_0px_rgba(0,0,0,1)]`}>
+            <p className={`${isCompact ? 'text-base' : 'text-[5.5vmin] sm:text-2xl'} text-center font-black text-black leading-tight uppercase italic tracking-tighter`}>
               {text}
             </p>
             <div 
