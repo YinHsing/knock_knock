@@ -8,6 +8,7 @@ import GardenBed from './components/GardenBed';
 import Cloud from './components/cloud';
 import ProfileCard from './components/ProfileCard';
 import { InteractionStep, GameRound } from './types';
+import { playKnock } from './knock';
 import { INITIAL_NAMES, getImagePath, preloadImage, DECOY_SEEDS, USER_PROFILES } from './constants';
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -42,6 +43,7 @@ const App: React.FC = () => {
 
   const handleDoorClick = () => {
     if (step !== InteractionStep.IDLE) return;
+    playKnock();
     const newKnock = { id: Date.now() };
     setKnocks([newKnock]);
     setStep(InteractionStep.KNOCKING);
